@@ -1,6 +1,6 @@
 # PilluxKernel (Advanced Hybrid Kernel-Mode Driver)
 
-_🇹🇷 [Türkçe dokümantasyon için tıklayın (README_TR.md)](https://github.com/Mid0aria/Pillux-Kernel-Mode-Driver/blob/main/README.md)_
+_🇹🇷 [Türkçe dokümantasyon için tıklayın (README_TR.md)](https://github.com/Mid0aria/Pillux-Kernel-Mode-Driver/blob/main/README_TR.md)_
 
 **PilluxKernel** is an advanced driver (`.sys`) operating at **Ring 0 (Kernel-Mode)**, the highest privilege level in the Windows operating system. It is designed to read, write, and manipulate the memory of other applications (games, system processes).
 
