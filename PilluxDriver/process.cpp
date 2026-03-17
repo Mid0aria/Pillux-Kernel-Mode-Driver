@@ -4,34 +4,42 @@
 
 PEPROCESS CachedProcess = NULL;
 ULONG CachedPid = 0;
+FAST_MUTEX ProcessCacheMutex;
 
 VOID ProcessCreateNotifyRoutine(HANDLE ParentId, HANDLE ProcessId, BOOLEAN Create) {
     UNREFERENCED_PARAMETER(ParentId);
     if (!Create) {
         ULONG exitedPid = (ULONG)(ULONG_PTR)ProcessId;
+        ExAcquireFastMutex(&ProcessCacheMutex);
         if (CachedPid == exitedPid && CachedProcess != NULL) {
             ObDereferenceObject(CachedProcess);
             CachedProcess = NULL;
             CachedPid = 0;
         }
+        ExReleaseFastMutex(&ProcessCacheMutex);
     }
 }
 
 NTSTATUS GetTargetProcess(ULONG ProcessId, PEPROCESS* OutProcess) {
+    ExAcquireFastMutex(&ProcessCacheMutex);
     if (CachedProcess && CachedPid == ProcessId) {
         *OutProcess = CachedProcess;
         ObReferenceObject(*OutProcess);
+        ExReleaseFastMutex(&ProcessCacheMutex);
         return STATUS_SUCCESS;
     }
+    ExReleaseFastMutex(&ProcessCacheMutex);
 
     NTSTATUS status = PsLookupProcessByProcessId((HANDLE)ProcessId, OutProcess);
     if (NT_SUCCESS(status)) {
+        ExAcquireFastMutex(&ProcessCacheMutex);
         if (CachedProcess) {
             ObDereferenceObject(CachedProcess);
         }
         CachedProcess = *OutProcess;
         CachedPid = ProcessId;
         ObReferenceObject(CachedProcess); 
+        ExReleaseFastMutex(&ProcessCacheMutex);
     }
     return status;
 }
@@ -59,20 +67,25 @@ NTSTATUS ProcessGetModuleBase(PMODULE_BASE_REQUEST Req, ULONG_PTR* BytesIO) {
 
     PVOID peb = PsGetProcessPeb(targetProcess);
     if (peb) {
-        PPEB_LDR_DATA ldr = *(PPEB_LDR_DATA*)((PUCHAR)peb + 0x18);
-        if (ldr) {
-            PLIST_ENTRY head = &ldr->InLoadOrderModuleList;
-            for (PLIST_ENTRY curr = head->Flink; curr != head && curr != NULL; curr = curr->Flink) {
-                PLDR_DATA_TABLE_ENTRY entry = CONTAINING_RECORD(curr, LDR_DATA_TABLE_ENTRY, InLoadOrderLinks);
-                if (entry->BaseDllName.Buffer) {
-                    UNICODE_STRING reqName;
-                    RtlInitUnicodeString(&reqName, Req->ModuleName);
-                    if (RtlEqualUnicodeString(&entry->BaseDllName, &reqName, TRUE)) {
-                        Req->BaseAddress = (ULONGLONG)entry->DllBase;
-                        break;
+        __try {
+            PPEB_LDR_DATA ldr = *(PPEB_LDR_DATA*)((PUCHAR)peb + 0x18);
+            if (ldr) {
+                PLIST_ENTRY head = &ldr->InLoadOrderModuleList;
+                for (PLIST_ENTRY curr = head->Flink; curr != head && curr != NULL; curr = curr->Flink) {
+                    PLDR_DATA_TABLE_ENTRY entry = CONTAINING_RECORD(curr, LDR_DATA_TABLE_ENTRY, InLoadOrderLinks);
+                    if (entry->BaseDllName.Buffer) {
+                        UNICODE_STRING reqName;
+                        Req->ModuleName[255] = L'\0'; //* Security: Guard against string overflow
+                        RtlInitUnicodeString(&reqName, Req->ModuleName);
+                        if (RtlEqualUnicodeString(&entry->BaseDllName, &reqName, TRUE)) {
+                            Req->BaseAddress = (ULONGLONG)entry->DllBase;
+                            break;
+                        }
                     }
                 }
             }
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+            Req->BaseAddress = 0;
         }
     }
     KeUnstackDetachProcess(&state);
@@ -89,7 +102,7 @@ NTSTATUS ProcessGetPid(PGET_PID_REQUEST Req, ULONG_PTR* BytesIO) {
     ZwQuerySystemInformation(SystemProcessInformation, NULL, 0, &returnLength);
     if (returnLength == 0) return STATUS_NOT_FOUND;
 
-    // lnt-arithmetic-overflow warný için boyut iþlemi SIZE_T olarak cast edildi
+    //* lnt-arithmetic-overflow warnÄ± iÃ§in boyut iÅŸlemi SIZE_T olarak cast edildi
     SIZE_T poolSize = (SIZE_T)returnLength + 0x2000;
     PVOID bufferProcess = ExAllocatePoolWithTag(PagedPool, returnLength + poolSize, 'proc');
     if (!bufferProcess) return STATUS_INSUFFICIENT_RESOURCES;
@@ -98,6 +111,7 @@ NTSTATUS ProcessGetPid(PGET_PID_REQUEST Req, ULONG_PTR* BytesIO) {
     if (NT_SUCCESS(status)) {
         PSYSTEM_PROCESS_INFO pCurrent = (PSYSTEM_PROCESS_INFO)bufferProcess;
         UNICODE_STRING targetName;
+        Req->ProcessName[255] = L'\0'; // *Security: Guard against string overflow
         RtlInitUnicodeString(&targetName, Req->ProcessName);
 
         while (pCurrent) {

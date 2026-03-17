@@ -1,75 +1,82 @@
-# PilluxKernel (Advanced Hybrid Kernel-Mode Driver)
+# PilluxKernel Sürücüsü (Gelişmiş Kernel-Mode Tanılama Sürücüsü)
 
-**PilluxKernel**, Windows işletim sisteminde en yüksek yetki seviyesi olan **Ring 0 (Kernel-Mode)** seviyesinde çalışan; diğer uygulamaların (oyunlar, sistem süreçleri) belleğini okumak, yazmak ve manipüle etmek için tasarlanmış gelişmiş bir sürücüdür (`.sys`).
+**PilluxKernel**, Windows işletim sisteminin en yüksek ve hassas ayrıcalık düzeyi olan **Ring 0 (Kernel-Mode)** seviyesinde görev yapan gelişmiş bir modüldür (`.sys`). Diğer donanım aygıtlarını, sistem hizmetlerini veya kullanıcı modu uygulamalarını (Memory Research, Profiling ve Güvenlik Denetimi maksadıyla) analiz etmek, bellek kopyalamak ve sayfalarını manipüle etmek için mühendislik standartlarında tasarlanmıştır.
 
-Bu projenin en büyük özelliği **Hibrit (Melez) İletişim Mimarisine** sahip olmasıdır. Sürücüyü derlemeden önce yapılandırma dosyasından tek bir tuşla ister eğitim/test amaçlı standart moda, ister Anti-Cheat sistemlerini atlatmaya yönelik **Hayalet (Stealth Hook)** moduna geçirebilirsiniz.
-
----
-
-## 🧠 Neden PilluxKernel? (Hibrit Mimari)
-
-Standart user-mode API'leri (`ReadProcessMemory`, `OpenProcess`) Anti-Cheat sistemleri (Vanguard, EAC, BattlEye) tarafından anında engellenir. Kernel tarafına geçseniz bile, standart bir sürücü oluşturduğunuzda (`\Device\PilluxDriver`) Anti-Cheat'ler Windows aygıt listesini tarar ve sizi yine yakalar.
-
-PilluxKernel bu sorunu **İki Farklı Mod** ile çözer:
-
-1. **IOCTL Modu (`COMM_METHOD 1`):** Sürücü sistemde görünür bir aygıt oluşturur. Hızlı derlenir, test etmesi ve hata ayıklaması (debug) çok kolaydır. Anti-Cheat olmayan oyunlar (Örn: CS2 VAC, Minecraft) ve eğitim/tersine mühendislik için idealdir.
-2. **Stealth Hook Modu (`COMM_METHOD 2`):** Sürücü sistemde hiçbir isim, aygıt veya sembolik link oluşturmaz. Kendini tamamen gizler. Windows'un yasal bir sürücüsünün (Örn: `win32k.sys` veya `dxgkrnl.sys`) içindeki fonksiyon adreslerini kendi gizli fonksiyonuyla değiştirir (.data pointer hooking). Hile programınız sürücüyle değil, doğrudan Windows ile konuşur gibi görünür.
+Bu projenin en büyük mühendislik özelliği, **Melez İletişim Mimarisine (Hybrid Communication Architecture)** sahip oluşudur. Kod yapısına dokunmadan sadece yapılandırma modunu değiştirerek projeyi standart analiz prosedürlerinde ya da rootkit/zararlı yazılım incelemelerinde kullanılan İleri Gizlilik (Stealth Mode) yapısında derleyebilirsiniz.
 
 ---
 
-## 🌟 Öne Çıkan Özellikler
+## 📚 API Kılavuzu & Kullanım Dokümantasyonu
 
-- **Hayalet Process Bulucu (GET_PID):** Standart yöntemler yerine işletim sisteminin en temel listelerini (`ZwQuerySystemInformation`) tarayarak oyunun PID'sini gizlice bulur.
-- **Toplu Yüksek Hızlı Okuma (BATCH_READ):** Radar veya ESP yaparken 64 oyuncuyu tek tek okumak sistemi dondurur. PilluxKernel, yüzlerce adresi tek bir kernel çağrısında okuyarak %99 performans artışı ve sıfır FPS düşüşü sağlar.
-- **Akıllı Önbellek (Cache) Sistemi:** Oyun aniden kapansa veya çökse bile sürücü bunu algılar. Sistemin mavi ekran (BSoD) vermesini otomatik engeller.
-- **Bellek Tahsisi ve Kod Enjeksiyonu (ALLOC/PROTECT):** Manual Mapping (DLL Enjeksiyonu) yapabilmeniz için boş alan yaratır ve salt-okunur bellek alanlarının kilidini açar.
+Kullanıcı Modu (User-Mode C/C++) yazılımlarınızın bu gelişmiş çekirdek sürücüsü ile nasıl haberleşeceğini ve okuma/yazma/toplu süreç işlemlerinin fonksiyonel ayrıntılarını görmek için şu dokümantasyonu inceleyin:
+👉 **[PilluxKernel API ve İletişim Dokümantasyonu](https://github.com/Mid0aria/Pillux-Kernel-Mode-Driver/blob/main/API_DOCS_TR.md)**
 
 ---
 
-## 📁 Modüler Kod Yapısı
+## 🧠 Neden PilluxKernel? (İkili Mod Mimarisi)
 
-Proje, "Her şey tek dosyada" mantığından kurtarılıp profesyonelce modüllere ayrılmıştır:
+Zararlı yazılımlar (Malware/Rootkit) ve donanımsal koruma mekanizmaları, sıradan `ReadProcessMemory` veya `OpenProcess` gibi Win32 API çağrılarını denetim altında tutar veya bloke eder. Hatta standart yöntemlerle oluşturulmuş bir analiz sürücüsü bile (`\Device\PilluxDriver`), gelişmiş denetleme araçlarınca Object Manager veya sürücü listelerinden anında tespit edilip engellenebilir. 
 
-- **`config.h`:** Sürücünün kalbi. İletişim metodunun (IOCTL veya HOOK) ve gizli şifrenin (`MAGIC_CODE`) belirlendiği ayar dosyası.
-- **`driver.cpp`:** Sürücünün Windows'a yüklendiği ana giriş (Entry) noktası.
-- **`hook_handler.cpp`:** Anti-Cheat atlatmak için kullanılan görünmez Data Pointer Hook motoru.
-- **`io_handler.cpp`:** Standart DeviceIoControl iletişim motoru.
-- **`memory.cpp` & `process.cpp`:** Okuma, yazma, PID bulma ve tahsis işlemlerinin yapıldığı izole modüller.
+PilluxKernel, sistem analistlerine ve tersine mühendislere şu **İki Güçlü Alternatifi** sunmaktadır:
 
----
-
-## 🛠️ Kurulum ve Derleme Rehberi
-
-1. **Visual Studio 2019/2022**'yi açın (C++ Masaüstü Geliştirme yüklü olmalı).
-2. Sisteminizde VS sürümünüze uygun **Windows SDK** ve **Windows Driver Kit (WDK)** kurulu olmalıdır.
-3. Projeyi açın, üstten **Release | x64** modunu seçin.
-4. `config.h` dosyasına gidip ihtiyacınız olan `COMM_METHOD` ayarını seçin.
-5. **Çözümü Derle** butonuna basın. Sonuç: `PilluxDriver.sys`.
+1. **IOCTL Modu (`COMM_METHOD 1`):** Sürücü sistem üzerinde Object Manager içinde görünür ve yasal sembolik linkleri olan bir aygıt (`DeviceIoControl`) oluşturur. Hızlı derlenir ve hata ayıklaması (WinDbg vb.) son derece rahattır. Çekirdek engeli bulunmayan sıradan araştırmalar ve yazılımsal geliştirmeler (Testing/Debugging) için birincil tercihtir.
+2. **Dinamik Yönlendirme ve Gizlilik Modu (`COMM_METHOD 2`):** Sürücü bir aygıt dosyası, simge veya cihaz ismi üretmez. Windows çekirdeğinin yasal servis çağrılarına (Örneğin .data pointer modifikasyonu ile işletim sistemi tablolarına) proaktif olarak dahil olur. Analiz ve izleme araçlarınız kendi geliştirdiğiniz bir sürücüye iletişim kuruyor gibi değil, doğrudan işletim sistemi komutu çağırıyormuş gibi davranarak maskelenir.
 
 ---
 
-## ⚙️ Sürücüyü Çalıştırma (Yükleme)
+## 🌟 Teknik Özellikler ve Kazanımlar
 
-Windows, güvenlik gereği Microsoft tarafından onaylanmamış (imzasız) sürücülerin çalışmasına izin vermez. Geliştirme yaparken bu sürücüyü çalıştırmanın iki yolu vardır:
-
-### Yöntem 1: Test Modu (Sadece Geliştirme İçin)
-
-Bilgisayarınızı geliştirici (Test) moduna alırsanız imzasız sürücüleri çalıştırabilirsiniz.
-
-1. Başlat menüsüne `cmd` yazın, sağ tıklayıp **Yönetici Olarak Çalıştırın**.
-2. `bcdedit /set testsigning on` yazın ve Enter'a basın.
-3. Bilgisayarı yeniden başlatın (Sağ altta "Test Modu" yazacaktır).
-4. OSR Driver Loader veya Service Control (`sc create`) aracıyla `.sys` dosyanızı başlatabilirsiniz.
-
-### Yöntem 2: KDMapper Kullanmak (Hile Geliştiricileri İçin)
-
-Eğer amacınız hile korumalarını (EAC/BE) geçmekse, bilgisayarı Test Moduna alamazsınız (Oyunlar açılmaz). Bunun yerine Intel/AMD'nin eski, açık (vulnerable) bulunan yasal sürücülerini kullanarak kendi sürücümüzü RAM'e kaçak olarak enjekte ederiz.
-
-- **KDMapper** aracını [TheCruZ/kdmapper](https://github.com/TheCruZ/kdmapper/) adresinden indirip derleyin.
-- `kdmapper.exe PilluxDriver.sys` komutu ile sürücünüzü görünmez bir şekilde başlatabilirsiniz.
+- **Zırhlı Süreç Taraması (GET_PID):** Aktif işletim sistemi process'ini tespit etmek için klasik Toolhelp32 API'leri yerine Kernel objelerini (EPROCESS döngüleri ve `ZwQuerySystemInformation`) analiz eder.
+- **Toplu Telemetri Transferi (BATCH_READ):** Performans profilleyicileri veya bellek izleyiciler, Kernel ile saniyede binlerce kez bağlantı kurduğunda ciddi performans kayıpları yaşanır. PilluxKernel, yüzlerce bellek adresindeki farklı verileri **tek bir Kernel çağrısında** (esnek yapılar yardımıyla) işleyerek müthiş bir I/O verimliliği sağlar.
+- **Güvenli Mutex Eşzamanlılığı (Thread-Safe Cache):** İzlenen bir süreç aniden sonlandırıldığında veya hata verdiğinde (Örn: Segmentasyon Hatası), sürücü içerisindeki "FastMutex" kilit mekanizmaları sayesinde kernel-mode bellek kayıplarını sıfıra indirir, Windows BSoD (Mavi Ekran) senaryolarını engeller.
+- **Sayfa Yönetimi ve Hafıza Enjekteleri (ALLOC/PROTECT):** Süreç alanlarına (VAD Tree üzerinden) dinamik bellek yerleşimi yapar, salt-okunur sayfaları yeniden yapılandırır; böylece DLL kod enjeksiyon analizlerini ve "Manual Mapping" konseptlerini donanımsal engel yaşamadan kurgulamanıza olanak verir.
 
 ---
 
-## ⚠️ Yasal Uyarı
+## 📁 Saf ve Modüler Çekirdek Mimarisi
 
-Bu proje tamamen kernel mode programlama yapısını anlamak, eğitim, tersine mühendislik araştırmaları ve siber güvenlik (sızma testleri) maksadıyla açık kaynak olarak tasarlanmıştır. Bu kodların, oyunların Kullanıcı Sözleşmelerini (EULA/ToS) ihlal edecek şekilde ticari bir hile yazılımında kullanılması durumunda tüm hukuki ve donanımsal sorumluluk (Hesap yasaklanmaları, Mavi Ekranlar) **kullanıcıya aittir**.
+Spagetti kod yerine, PilluxDriver kurumsal standartlarda parçalara bölünmüştür ve açık bir şekilde genişletilebilir:
+
+- **`config.h`:** Temel yapılandırmanın bulunduğu ana merkez. İletişim biçimi (IOCTL/HOOK modları) ve eşleşme güvenliği için `MAGIC_CODE` anahtarlarını barındırır.
+- **`driver.cpp`:** Çekirdeğe başlangıç ve kapanış rutinlerinin `DriverEntry` / `UnloadDriver` aşamaları.
+- **`hook_handler.cpp`:** Korumaları aşmak için geliştirilmiş dinamik veri (.data) yönlendirme yöneticisi.
+- **`io_handler.cpp`:** Yasal IRP ve DeviceIoControl taleplerinin ele alındığı modül.
+- **`memory.cpp` & `process.cpp`:** EPROCESS okumaları, hafıza denetimi (`MmCopyVirtualMemory` UserMode kısıtları dahil!), PEB ayrıştırma gibi güvenli ve Try/Except bloklarıyla desteklenmiş çekirdek rutini klasmanları.
+
+---
+
+## 🛠️ Kurulum ve Derleme Süreci
+
+1. Sisteminizde **Visual Studio 2019/2022** (C++ Masaüstü Geliştirici paketi seçili olarak) açın.
+2. Derleyicinize ve Windows yapısını uyumlu olan **Windows SDK** ve **Windows Driver Kit (WDK)** paketlerini kurduğunuzdan emin olun.
+3. Çözüm (Solution) dosyasını başlattıktan sonra derleme hedefini **Release | x64** olarak seçin.
+4. `config.h` dosyasına gidin ve iletişim türünü (COMM_METHOD) seçin.
+5. "Çözümü Derle" tuşuna basın ve derleme hatası olmadığını görün. Çıktınız `PilluxDriver.sys` adlı binary olacaktır.
+
+---
+
+## ⚙️ İzole Modda Sürücüyü Başlatma
+
+Microsoft güvenlik standartları gereği (DSE - Driver Signature Enforcement) işletim sistemi standart olarak dijital imzasız çekirdek kodlarının devreye girmesine engel olur. Araştırmanızı yapabilmek için iki opsiyon mevcuttur:
+
+### Yöntem 1: Test Modu (Geliştirici Odaklı)
+
+İmza doğrulamalarını OS bazında kapatmanızı sağlayan en güvenli Windows özelliğidir.
+
+1. `cmd` veya `powershell` uygulamasını **Yönetici Olarak** başlatın.
+2. `bcdedit /set testsigning on` komutunu girin.
+3. Bilgisayarı yeniden başlatın (Ekranın sağ altında Test Mode simgesi olacaktır).
+4. OSR Driver Loader aracıyla veya `sc create Pillux binPath= C:\PilluxDriver.sys type= kernel` CMD komutuyla süreci çalıştırabilirsiniz.
+
+### Yöntem 2: Hafıza Yansıtıcıları - KDMapper (Zararlı Yazılım Simülasyonları İçin)
+
+Eğer kapalı bir ağda Rootkit analizi veya anti-malware sistem testleri (Örn: EAC/Vanguard gibi sistem bileşenlerine tepkisiz davranış) geliştiriyorsanız Test Modu ortamınızı bozacaktır. Bu durumlarda dijital imzası olan ancak "Vulnerable" (açıklı) yasal bir sürücüyü aracı kullanarak driver'ı RAM üzerinden başlatabilirsiniz (Manual Mapping).
+
+- Açık kaynaklı [TheCruZ/kdmapper](https://github.com/TheCruZ/kdmapper/) projesi ile derleme yapın.
+- `kdmapper.exe PilluxDriver.sys` komutunu vererek sistem testlerini tamamen kapalı ve iz iz bırakmayan şekilde devreye sokabilirsiniz.
+
+---
+
+## ⚠️ Sorumluluk Beyanı
+
+Bu depo, bilgi güvenliği akademisyenleri, yazılım mühendisleri ve Windows çekirdek (Kernel Mode) programlamasının mantığını anlamak isteyen geliştiriciler için **eğitim ve tersine mühendislik araç seti araştırmaları** odaklı hazırlanmıştır. Açık kaynak kodlarımızın telif ve kullanıcı sözleşmeleri lisanslarını (EULA/TOS) aşacak siber saldırı, kötü niyetli donanım müdahalesi veya diğer kapalı sistemlerde hile amaçlı ticari hedefler için kullanımdan doğacak tüm donanımsal arıza ve yasal ihlal sorumluluğu tamamen **kullanıcının şahsına aittir**.

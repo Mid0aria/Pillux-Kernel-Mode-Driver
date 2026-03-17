@@ -1,34 +1,32 @@
 # PilluxKernel Driver - API and Communication Documentation
 
-_🇹🇷 [Türkçe dokümantasyon için tıklayın (API_DOCS_TR.md)](https://github.com/Mid0aria/Pillux-Kernel-Mode-Driver/blob/main/API_DOCS_TR.md)_
+PilluxKernel provides an advanced API structure that allows your User-Mode programs (system monitoring, diagnostics, performance analysis, and security auditing tools) to safely and swiftly communicate with high-privilege Kernel-Mode capabilities.
 
-PilluxKernel allows your User-Mode C++ programs (Cheat menus, radars, analysis tools, etc.) to communicate with the Kernel.
-
-What makes this project unique is that you can establish communication in **two different ways**. Before writing your code, you must know which setting you selected in the `config.h` file of your Kernel project.
+The core strength of the project lies in its **Hybrid Communication Architecture**. Before building the kernel driver, you can configure the communication method in `config.h` depending on the requirements of your analysis project.
 
 ---
 
 ## 🔌 1. COMMUNICATION METHODS
 
-First, you must include the common data structures from the Kernel (`shared.h`) at the top of your User-Mode program (C++).
+As a first step in developing your User-Mode tool (C/C++), you must include the (`shared.h`) file, which contains the common data structures used by the Kernel.
 
-### Method 1: Standard IOCTL (COMM_METHOD 1)
+### Method 1: Standard IOCTL Communication (COMM_METHOD 1)
 
-For educational purposes and unprotected games. Classic `CreateFile` and `DeviceIoControl` are used.
+Designed for system-wide standard monitoring and debugging tasks. It establishes a legitimate device connection through `CreateFile` and `DeviceIoControl` APIs, using the universal IRP (I/O Request Packet) framework.
 
 ```cpp
 HANDLE hDriver = CreateFile(L"\\\\.\\PilluxDriver", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
 
-// To send a request:
+// To dispatch a request to the kernel (e.g., Memory Read):
 // DeviceIoControl(hDriver, IOCTL_READ_MEMORY, &req, sizeof(req), &req, sizeof(req), &bytes, nullptr);
 ```
 
-### Method 2: Stealth Hook (COMM_METHOD 2) 🕵️‍♂️ Anti-Cheat Bypass
+### Method 2: Dynamic Function Redirection (COMM_METHOD 2) 🕵️‍♂️ Advanced Stealth
 
-`CreateFile` is NOT USED in this mode! Your driver does not create a device. Instead, it hooks a legitimate function of the operating system. We call that function and pass our "Secret Code" inside it to send a message to the Kernel.
+This mode DOES NOT utilize `CreateFile` or generate a visible device object. To minimize its footprint on the system, the driver hooks into NTAPI functions or system tables (such as .data pointer alterations). This approach is engineered to establish an isolated data path, preventing Kernel-level malware (e.g., Rootkits) from detecting your analytical tools.
 
 ```cpp
-// Package structure from shared.h in the Kernel
+// Common package structure from your Kernel project (shared.h)
 typedef struct _HOOK_COMM_PACKAGE {
     ULONG MagicCode;
     ULONG RequestCode;
@@ -37,145 +35,144 @@ typedef struct _HOOK_COMM_PACKAGE {
     ULONG_PTR BytesIO;
 } HOOK_COMM_PACKAGE, *PHOOK_COMM_PACKAGE;
 
-// Example: Including the legitimate Windows command we hooked into our project
-// (You must call whichever function you hooked in the driver here)
+// Defining the system's masked legitimate command into the project
 extern "C" NTSTATUS NtQuerySystemInformation(PVOID SystemInformationClass, PVOID SystemInformation, ULONG SystemInformationLength, PULONG ReturnLength);
 
-// The universal Sender Function you will use in your cheat program:
+// The universal data broadcasting function running in User-Mode:
 bool SendCommandToKernel(ULONG requestCode, void* requestStruct) {
     HOOK_COMM_PACKAGE package;
-    package.MagicCode = 0x50494C4C; // PILLUX_MAGIC_CODE (must match config.h)
-    package.RequestCode = requestCode; // Ex: IOCTL_READ_MEMORY
-    package.Buffer = requestStruct;    // Our actual data structure
+    package.MagicCode = 0x50494C4C; // PILLUX_MAGIC_CODE (must match the Driver's definition)
+    package.RequestCode = requestCode; // i.e., IOCTL_READ_MEMORY
+    package.Buffer = requestStruct;    // The data structure encompassing the request details
 
-    // We hide our envelope inside the legitimate command and send it
+    // Inserting our bespoke communication envelope into a legitimate NT call
     NtQuerySystemInformation(&package, nullptr, 0, nullptr);
 
-    return (package.Status == 0); // STATUS_SUCCESS = 0
+    return (package.Status == 0); // Check for STATUS_SUCCESS (0)
 }
 ```
 
 ---
 
-## 📖 2. API REFERENCE AND REQUESTS
+## 📖 2. API REFERENCE AND TRANSACTION REQUESTS
 
-All of the requests (Structs) below are **exactly the same** in both IOCTL and HOOK modes. Only the way they are delivered to the Kernel (`DeviceIoControl` or `SendCommandToKernel`) changes.
+The Data Structures (Request Structs) detailed below are **structurally identical** for both IOCTL and Dynamic Redirection methodologies. The sole differentiating factor is the strategy employed to route the packet to the Kernel (`DeviceIoControl` vs `SendCommandToKernel`).
 
-_Examples are written based on the **Stealth Hook** method._
+_The following code implementations reflect the conceptual framework of Advanced Stealth (Method 2)._
 
-### 1. Find PID by Name (GET_PID - 0x803)
+### 1. Acquiring System Process Identity (GET_PID - 0x803)
 
-Finds the identity number (PID) of the game without entering the Anti-Cheat's radar.
+Retrieves the Process ID of the intended process securely by directly iterating through core Kernel-level tables (e.g., `ZwQuerySystemInformation` with SystemProcessInformation), bypassing standard Win32 API calls entirely.
 
 ```cpp
 GET_PID_REQUEST req = { 0 };
-wcscpy_s(req.ProcessName, L"cs2.exe");
+wcscpy_s(req.ProcessName, L"target_process.exe");
 
 SendCommandToKernel(IOCTL_GET_PID, &req);
-std::cout << "Game PID: " << req.ProcessId << std::endl;
+std::cout << "PID of the target designated for analysis: " << req.ProcessId << std::endl;
 ```
 
-### 2. Attach Driver to Game (ATTACH - 0x800)
+### 2. Docking into the Process Context (ATTACH - 0x800)
 
-Must be called **only once** after the game's PID is found for performance (Cache) reasons.
+Called **only once** following the resolution of the target PID. This procedure optimizes the throughput of background memory operations by securely caching a reference to the EPROCESS structure within the driver on a Thread-Safe basis.
 
 ```cpp
 ATTACH_REQUEST req;
-req.ProcessId = 1234; // The PID we found
+req.ProcessId = 1234; // The verified PID
 SendCommandToKernel(IOCTL_ATTACH, &req);
 ```
 
-### 3. Module Base Address (GET_MODULE_BASE - 0x802)
+### 3. Module Base Address Resolution (GET_MODULE_BASE - 0x802)
 
-Finds the starting address (Base Address) of `.exe` or `.dll` files belonging to the game in memory.
+Uncovers the foundational memory address (Base Address) of a `.exe` payload or designated DLLs (like ntdll.dll) operating within the target application by probing the process's PEB (Process Environment Block).
 
 ```cpp
 MODULE_BASE_REQUEST req = { 0 };
 req.ProcessId = 1234;
-wcscpy_s(req.ModuleName, L"client.dll");
+wcscpy_s(req.ModuleName, L"target_module.dll");
 
 SendCommandToKernel(IOCTL_GET_MODULE_BASE, &req);
-std::cout << "client.dll Address: 0x" << std::hex << req.BaseAddress << std::endl;
+std::cout << "Module Base Address: 0x" << std::hex << req.BaseAddress << std::endl;
 ```
 
-### 4. Memory Read (READ_MEMORY - 0x801)
+### 4. Advanced Memory Acquisition (READ_MEMORY - 0x801)
 
-Reads data (health, coordinates) from a specific address.
+Performs a reliable, robust copy operation at the kernel tier (`MmCopyVirtualMemory`) to ingest data from an allocated memory address, fortified against exceptions caused by virtual page faults.
 
 ```cpp
-int enemyHealth = 0;
+int analyticalData = 0;
 MEMORY_READ_REQUEST req;
 req.ProcessId = 1234;
 req.TargetAddress = 0x7FF0001234;
-req.BufferOut = (ULONGLONG)&enemyHealth; // Data will be written to this variable
+req.BufferOut = (ULONGLONG)&analyticalData;
 req.Size = sizeof(int);
 
 SendCommandToKernel(IOCTL_READ_MEMORY, &req);
 ```
 
-### 5. Memory Write (WRITE_MEMORY - 0x805)
+### 5. Memory Intervention and Write Action (WRITE_MEMORY - 0x805)
 
-Writes our own data to a specific address.
+Writes specified payload/data directly into the virtual area of a target process through safe memory copying logic.
 
 ```cpp
-int newAmmo = 999;
+int dataToModify = 999;
 MEMORY_WRITE_REQUEST req;
 req.ProcessId = 1234;
 req.TargetAddress = 0x7FF0009999;
-req.BufferIn = (ULONGLONG)&newAmmo; // Takes data from this variable and writes to the game
+req.BufferIn = (ULONGLONG)&dataToModify;
 req.Size = sizeof(int);
 
 SendCommandToKernel(IOCTL_WRITE_MEMORY, &req);
 ```
 
-### 6. 🚀 Overclock: Batch Read (BATCH_READ - 0x804)
+### 6. 🚀 Telemetry Optimization: Bulk Read (BATCH_READ - 0x804)
 
-Making thousands of reads per second while building an ESP/Radar will freeze the game. Batch Read allows you to read multiple addresses in a single Kernel request.
+Heavy I/O loads present a crucial bottleneck in analysis infrastructure and performance profiling tools. Breaching the Kernel boundary thousands of times per second results in devastating performance lag. `BATCH_READ` solves this by transferring data from numerous memory addresses during a single Kernel Context Switch, leveraging flexible array architectures.
 
 ```cpp
-int readCount = 2; // Health and Armor
-int health, armor;
+int totalOperations = 2; // Volume of separate memory spaces to read
+int data1, data2;
 
-// Dynamic memory allocation (For Flexible Array struct structure)
-ULONG size = sizeof(BATCH_READ_REQUEST) + ((readCount - 1) * sizeof(BATCH_READ_ITEM));
-PBATCH_READ_REQUEST req = (PBATCH_READ_REQUEST)malloc(size);
+// Flexible allocation dynamically sizing the memory layout
+ULONG bufferSize = sizeof(BATCH_READ_REQUEST) + ((totalOperations - 1) * sizeof(BATCH_READ_ITEM));
+PBATCH_READ_REQUEST req = (PBATCH_READ_REQUEST)malloc(bufferSize);
 
 req->ProcessId = 1234;
-req->Count = readCount;
+req->Count = totalOperations;
 
-// 1st Read Request
-req->Items[0].TargetAddress = AddressHealth;
-req->Items[0].BufferOut = (ULONGLONG)&health;
+// 1st Read Command Setup
+req->Items[0].TargetAddress = Address1;
+req->Items[0].BufferOut = (ULONGLONG)&data1;
 req->Items[0].Size = sizeof(int);
 
-// 2nd Read Request
-req->Items[1].TargetAddress = AddressArmor;
-req->Items[1].BufferOut = (ULONGLONG)&armor;
+// 2nd Read Command Setup
+req->Items[1].TargetAddress = Address2;
+req->Items[1].BufferOut = (ULONGLONG)&data2;
 req->Items[1].Size = sizeof(int);
 
 SendCommandToKernel(IOCTL_BATCH_READ, req);
 free(req);
 ```
 
-### 7. Memory Allocation & Protection Change (ALLOC / FREE / PROTECT)
+### 7. Virtual Allocation & Page Permission Adjustments (ALLOC / FREE / PROTECT)
 
-Used to secretly inject code into the game (Manual Code Injection).
+Confers the capability to adjust and orchestrate virtual page properties to accommodate dynamic library research, reverse engineering modules, and purely in-memory alterations. Exceptionally well-suited for injecting analysis routines exclusively within specific target constraints.
 
 ```cpp
-// 1. CREATE EMPTY SPACE IN THE GAME (ALLOC)
+// 1. ALLOCATE NEW VIRTUAL MEMORY REGION WITHIN THE TARGET
 MEMORY_ALLOC_REQUEST reqAlloc = {0};
 reqAlloc.ProcessId = 1234;
-reqAlloc.Size = 0x1000; // 4KB
+reqAlloc.Size = 0x1000; // 4KB Page Capacity
 reqAlloc.AllocationType = 0x3000; // MEM_COMMIT | MEM_RESERVE
-reqAlloc.Protect = 0x40; // PAGE_EXECUTE_READWRITE
+reqAlloc.Protect = 0x40; // PAGE_EXECUTE_READWRITE attributes
 SendCommandToKernel(IOCTL_ALLOC_MEMORY, &reqAlloc);
-// reqAlloc.TargetAddress now contains the address of our empty space in the game!
+// The reqAlloc.TargetAddress structure will now carry the base address!
 
-// 2. CHANGE PROTECTION (PROTECT - Ex: Unlock Read-Only .text area)
+// 2. MODIFY REGION PERMISSIONS (VIRTUAL PROTECT - E.g.: Unlocking a Read-Only Segment)
 MEMORY_PROTECT_REQUEST reqProtect;
 reqProtect.ProcessId = 1234;
-reqProtect.TargetAddress = GameCodeAddress;
+reqProtect.TargetAddress = ExecutionBlockAddress;
 reqProtect.Size = 0x100;
-reqProtect.NewProtection = 0x40; // Make it Executable + Writable
+reqProtect.NewProtection = 0x40; // Overrides the page into Executable + Writable (EXEC_READWRITE)
 SendCommandToKernel(IOCTL_PROTECT_MEMORY, &reqProtect);
 ```

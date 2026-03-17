@@ -4,15 +4,20 @@
 #include "hook_handler.h"
 #include "process.h"
 
+extern FAST_MUTEX ProcessCacheMutex;
+
 UNICODE_STRING DeviceName = RTL_CONSTANT_STRING(L"\\Device\\PilluxDriver");
 UNICODE_STRING SymLinkName = RTL_CONSTANT_STRING(L"\\DosDevices\\PilluxDriver");
 
 static void UnloadDriver(PDRIVER_OBJECT DriverObject) {
     PsSetCreateProcessNotifyRoutine(ProcessCreateNotifyRoutine, TRUE); 
+    
+    ExAcquireFastMutex(&ProcessCacheMutex);
     if (CachedProcess) {
         ObDereferenceObject(CachedProcess);
         CachedProcess = NULL;
     }
+    ExReleaseFastMutex(&ProcessCacheMutex);
 
 #if COMM_METHOD == 1
     IoDeleteSymbolicLink(&SymLinkName);
@@ -29,6 +34,8 @@ static void UnloadDriver(PDRIVER_OBJECT DriverObject) {
 static NTSTATUS DriverMain(PDRIVER_OBJECT DriverObject, PUNICODE_STRING RegistryPath) {
     UNREFERENCED_PARAMETER(RegistryPath);
     DbgPrintEx(0, 0, "[+] PilluxDriver DriverMain Loading...\n");
+
+    ExInitializeFastMutex(&ProcessCacheMutex);
 
     DriverObject->DriverUnload = UnloadDriver;
     PsSetCreateProcessNotifyRoutine(ProcessCreateNotifyRoutine, FALSE);

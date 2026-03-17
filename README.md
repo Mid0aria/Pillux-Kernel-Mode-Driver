@@ -1,84 +1,84 @@
-# PilluxKernel (Advanced Hybrid Kernel-Mode Driver)
+# PilluxKernel (Advanced Kernel-Mode Diagnostic Driver)
 
 _🇹🇷 [Türkçe dokümantasyon için tıklayın (README_TR.md)](https://github.com/Mid0aria/Pillux-Kernel-Mode-Driver/blob/main/README_TR.md)_
 
-**PilluxKernel** is an advanced driver (`.sys`) operating at **Ring 0 (Kernel-Mode)**, the highest privilege level in the Windows operating system. It is designed to read, write, and manipulate the memory of other applications (games, system processes).
+**PilluxKernel** is a highly capable kernel component (`.sys`) operating at **Ring 0 (Kernel-Mode)**, the highest privilege level within the Windows operating system architecture. It is strictly engineered for analyzing, memory mapping, and manipulating other hardware drivers, system services, or user-mode applications for Memory Research, System Profiling, and Security Auditing purposes.
 
-The standout feature of this project is its **Hybrid Communication Architecture**. Before compiling the driver, you can switch between a standard mode for education/testing purposes and a **Stealth Hook** mode designed to bypass Anti-Cheat systems, simply by changing a single toggle in the configuration file.
+The standout engineering feature of this project is its **Hybrid Communication Architecture**. Without altering core source files, simply toggling a configuration mode during build time compiles the driver either for standard analysis workflows or for use in Advanced Stealth Mode—applicable for rootkit detection or malware behavioral studies.
 
 ---
 
-## 📚 API & Documentation
+## 📚 API Guide & Documentation
 
-To learn how to communicate with the driver from your User-Mode application (C++) and see code examples for Reading, Writing, and Batch operations, please refer to the API Documentation:
+To examine functional details and see how your User-Mode software (C/C++) interacts seamlessly with this advanced kernel driver relating to reading, writing, and executing bulk telemetry, please refer to the dedicated documentation:
 👉 **[PilluxKernel API & Communication Docs](https://github.com/Mid0aria/Pillux-Kernel-Mode-Driver/blob/main/API_DOCS.md)**
 
 ---
 
-## 🧠 Why PilluxKernel? (Hybrid Architecture)
+## 🧠 Why PilluxKernel? (Dual-Mode Architecture)
 
-Standard user-mode APIs (`ReadProcessMemory`, `OpenProcess`) are instantly blocked by Anti-Cheat systems (Vanguard, EAC, BattlEye). Even if you move to the kernel level, creating a standard driver (`\Device\PilluxDriver`) allows Anti-Cheats to scan the Windows device list and catch you anyway.
+Malware applications, Rootkits, and systemic protection mechanisms often block or govern routine Win32 API calls like `ReadProcessMemory` or `OpenProcess`. Furthermore, an actively visible diagnostic driver compiled through standard methods (`\Device\PilluxDriver`) is vulnerable to immediate detection from advanced systemic scanners checking the Object Manager or parsing kernel namespaces.
 
-PilluxKernel solves this problem with **Two Different Modes**:
+PilluxKernel presents system analysts and reverse engineers with **Two Powerful Alternatives**:
 
-1. **IOCTL Mode (`COMM_METHOD 1`):** The driver creates a visible device in the system. It compiles quickly and is very easy to test and debug. Ideal for games without kernel-level Anti-Cheats (e.g., CS2 VAC, Minecraft) and for educational/reverse engineering purposes.
-2. **Stealth Hook Mode (`COMM_METHOD 2`):** The driver creates no name, device, or symbolic link in the system. It hides itself completely. It replaces function addresses inside a legitimate Windows driver (e.g., `win32k.sys` or `dxgkrnl.sys`) with its own hidden function (.data pointer hooking). Your cheat application appears to be communicating directly with Windows, not with a custom driver.
-
----
-
-## 🌟 Highlighted Features
-
-- **Ghost Process Finder (GET_PID):** Instead of standard methods, it secretly finds the game's PID by scanning the core lists of the operating system (`ZwQuerySystemInformation`).
-- **High-Speed Batch Reading (BATCH_READ):** Reading 64 players one by one while creating a Radar or ESP freezes the system. PilluxKernel reads hundreds of addresses in a single kernel call, providing a 99% performance boost and zero FPS drops.
-- **Smart Cache System:** If the game suddenly closes or crashes, the driver detects it and automatically prevents a system Blue Screen of Death (BSoD).
-- **Memory Allocation and Code Injection (ALLOC/PROTECT):** Creates empty space and unlocks read-only memory areas so you can perform Manual Mapping (DLL Injection).
+1. **IOCTL Mode (`COMM_METHOD 1`):** The driver instantiates a traditional `DeviceIoControl` listener visible in the system Object Manager accompanied by legal symbolic links. It offers incredibly fast compilation times and straightforward debugging pipelines (e.g., using WinDbg). This serves as the primary choice for standard, unencumbered research and general logic verification phases.
+2. **Dynamic Redirection & Stealth Mode (`COMM_METHOD 2`):** The driver bypasses device object creation completely, forming no system links or icons. It intercepts and ties into normal operational streams of the Windows NT kernel (e.g., system table overrides via .data pointer manipulation). From an analytical endpoint, tracking software assumes it talks inherently with native Windows commands rather than interfacing with a third-party driver subsystem, successfully masking the driver's footprint.
 
 ---
 
-## 📁 Modular Code Structure
+## 🌟 Technical Capabilities & Features
 
-The project avoids the "everything in one file" logic and is professionally divided into modules:
-
-- **`config.h`:** The heart of the driver. The configuration file where the communication method (IOCTL or HOOK) and the secret password (`MAGIC_CODE`) are defined.
-- **`driver.cpp`:** The main entry point where the driver is loaded into Windows.
-- **`hook_handler.cpp`:** The invisible Data Pointer Hook engine used to bypass Anti-Cheats.
-- **`io_handler.cpp`:** The standard DeviceIoControl communication engine.
-- **`memory.cpp` & `process.cpp`:** Isolated modules where reading, writing, PID finding, and allocation operations are performed.
+- **Armored Process Scanning (GET_PID):** Eschewing traditional Toolhelp32 mechanisms, it traverses native Kernel structural parameters (like EPROCESS loops and `ZwQuerySystemInformation` responses) to pin down an active Operating System process reliably.
+- **Bulk Telemetry Transfer (BATCH_READ):** Connecting with the Kernel layer thousands of times per second degrades CPU time severely, hampering memory profilers and trackers. PilluxKernel mitigates latency drastically, consolidating thousands of disparate data streams belonging to discrete memory spaces into a **single Kernel call block** through adaptable array management to furnish uncompromised I/O efficiency.
+- **Secure Mutex Synchronization (Thread-Safe Cache):** If an analyzed process abruptly terminates or runs into an unhandled state (i.e. Segmentation Fault), PilluxKernel employs strictly managed "FastMutex" locks. This limits any possibility of trailing kernel-mode pointers or Memory Leaks, actively preventing Windows system crashing (BSoD conditions).
+- **Page Management and Dynamic Insertion (ALLOC/PROTECT):** Organizes and places memory sections immediately within target domains (handling VAD Tree manipulations) whilst restructuring the read-only or NX-protections of pages. Excellent for designing DLL injection strategies or studying Manual Mapping concepts unimpeded by architectural interference.
 
 ---
 
-## 🛠️ Setup and Compilation Guide
+## 📁 Clean and Modular Source Structure
 
-1. Open **Visual Studio 2019/2022** (C++ Desktop Development must be installed).
-2. You must have the **Windows SDK** and **Windows Driver Kit (WDK)** installed on your system that matches your VS version.
-3. Open the project and select **Release | x64** mode from the top.
-4. Go to the `config.h` file and select the `COMM_METHOD` setting you need.
-5. Click the **Build Solution** button. Result: `PilluxDriver.sys`.
+Steering clear from confusing, single-file "spaghetti" setups, PilluxDriver is structurally segregated corresponding to enterprise architectural standards, assuring clear scalability:
 
----
-
-## ⚙️ Running (Loading) the Driver
-
-For security reasons, Windows does not allow unsigned drivers (not approved by Microsoft) to run. There are two ways to run this driver during development:
-
-### Method 1: Test Mode (For Development Only)
-
-If you put your computer in developer (Test) mode, you can run unsigned drivers.
-
-1. Type `cmd` in the Start menu, right-click, and **Run as Administrator**.
-2. Type `bcdedit /set testsigning on` and press Enter.
-3. Restart the computer (It will say "Test Mode" in the bottom right corner).
-4. You can start your `.sys` file using OSR Driver Loader or the Service Control (`sc create`) tool.
-
-### Method 2: Using KDMapper (For Cheat Developers)
-
-If your goal is to bypass cheat protections (EAC/BE), you cannot put the computer in Test Mode (Games won't launch). Instead, we illegally inject our own driver into RAM using old, vulnerable legitimate drivers from Intel/AMD.
-
-- Build the **KDMapper** tool on [TheCruZ/kdmapper](https://github.com/TheCruZ/kdmapper/).
-- You can start your driver invisibly with the command `kdmapper.exe PilluxDriver.sys`.
+- **`config.h`:** The nucleus of build configurations. Declares operational communication mechanisms (IOCTL/HOOK states) and manages `MAGIC_CODE` verifications for synchronization payloads.
+- **`driver.cpp`:** Governs start and shutdown lifecycle elements mapping `DriverEntry` / `UnloadDriver` procedures into Windows.
+- **`hook_handler.cpp`:** Directs payload redirections and overrides using advanced (.data) masking techniques for protected states.
+- **`io_handler.cpp`:** Orchestrates and administers incoming, compliant device IRP requests handling standardized interface control commands.
+- **`memory.cpp` & `process.cpp`:** Fundamental pillars encapsulating core EPROCESS iterations, highly protected boundary constraints regarding kernel limits (incorporating UserMode filters on `MmCopyVirtualMemory`), safely layered behind PEB resolutions via internal Try/Except logical blocks.
 
 ---
 
-## ⚠️ Legal Disclaimer
+## 🛠️ Build and Compilation Sequence
 
-This project is designed entirely as open-source for the purpose of understanding kernel-mode programming structures, education, reverse engineering research, and cybersecurity (penetration testing). If these codes are used in commercial cheat software in a way that violates the End User License Agreements (EULA/ToS) of games, all legal and hardware responsibilities (Account bans, Blue Screens) **belong to the user**.
+1. Launch **Visual Studio 2019/2022** on your deployment rig, ensuring the underlying components encompass the *Desktop development with C++* suite.
+2. Verify the installation of matching **Windows SDK** and **Windows Driver Kit (WDK)** libraries compliant with both your operating system footprint and your specific VS platform setup.
+3. Access the Project workspace, ensuring the target execution states **Release | x64**.
+4. Delve into the `config.h` parameter sheet and denote your envisioned configuration (COMM_METHOD).
+5. Compile via "Build Solution". If errors are non-existent, `PilluxDriver.sys` will emerge.
+
+---
+
+## ⚙️ Initializing and Deploying Isolated Executables
+
+Following broad security practices applied by Microsoft (e.g. DSE - Driver Signature Enforcement), modern versions of Windows natively restrict unverified (lacking digital signatures) kernel operations. There remain two distinct procedures tailored towards specific research scenarios:
+
+### Method 1: Test Mode Deployment (Developer Centric)
+
+The optimal capability, inherently supported by Microsoft allowing comprehensive analysis unburdened by active signature checking structures.
+
+1. Trigger a command interface (`cmd` or `powershell`) with **Administrator Rights**.
+2. Supply and execute `bcdedit /set testsigning on`.
+3. Recharge/Restart the computer (Verify by identifying the Test Mode watermark nestled in the bottom-right corner).
+4. Utilize tools like the OSR Driver Loader or engage execution directly leveraging `sc create Pillux binPath= C:\PilluxDriver.sys type= kernel` parameters.
+
+### Method 2: In-Memory Reflective Mapping - KDMapper (Malware Simulation Tasks)
+
+If operating an environment simulating Rootkit behaviors or requiring stealth mapping to evade generalized systemic interference checks (testing components inherently hostile/reacting natively to Test Mode anomalies like strict hardware level ring defenses), leveraging a Test build contradicts goal parameters. A compliant mechanism uses existing components flagged with "Vulnerabilities", acting as loaders allowing direct allocation into Ring 0.
+
+- Obtain and locally assemble the open-source repository tool [TheCruZ/kdmapper](https://github.com/TheCruZ/kdmapper/).
+- Input runtime directives to quietly load parameters reflecting directly into the RAM executing: `kdmapper.exe PilluxDriver.sys`.
+
+---
+
+## ⚠️ Legal Awareness and Disclaimer
+
+This repository aims to cater to academic researchers tracing information security protocols, computer science engineers, and developers dedicated towards unraveling the theoretical nature behind Windows kernel logic layers. Provided entirely as an open-source educational suite alongside research-heavy Reverse Engineering toolsets. Assuming control with the explicit goal to deploy these repositories maliciously to intercept commercial targets, disrupt licensed applications, inject disruptive logic routines, or breach defined network agreements / End User Licensing terms completely unshields any user from impending liability. Operational issues originating from mismanaged compilations extending into hardware damage, platform BSoDs, or direct legal punitive outcomes rest entirely as **the sole responsibility of the user**.

@@ -18,7 +18,7 @@ NTSTATUS MemoryRead(PMEMORY_READ_REQUEST Req, ULONG_PTR* BytesIO) {
 
     if (IsValidMemoryRange(Req->TargetAddress, Req->Size)) {
         SIZE_T bytesRead = 0;
-        status = MmCopyVirtualMemory(targetProcess, (PVOID)Req->TargetAddress, PsGetCurrentProcess(), (PVOID)Req->BufferOut, Req->Size, KernelMode, &bytesRead);
+        status = MmCopyVirtualMemory(targetProcess, (PVOID)Req->TargetAddress, PsGetCurrentProcess(), (PVOID)Req->BufferOut, Req->Size, UserMode, &bytesRead);
         if (NT_SUCCESS(status)) *BytesIO = sizeof(MEMORY_READ_REQUEST);
     } else {
         status = STATUS_INVALID_PARAMETER;
@@ -35,7 +35,7 @@ NTSTATUS MemoryWrite(PMEMORY_WRITE_REQUEST Req, ULONG_PTR* BytesIO) {
 
     if (IsValidMemoryRange(Req->TargetAddress, Req->Size)) {
         SIZE_T bytesWritten = 0;
-        status = MmCopyVirtualMemory(PsGetCurrentProcess(), (PVOID)Req->BufferIn, targetProcess, (PVOID)Req->TargetAddress, Req->Size, KernelMode, &bytesWritten);
+        status = MmCopyVirtualMemory(PsGetCurrentProcess(), (PVOID)Req->BufferIn, targetProcess, (PVOID)Req->TargetAddress, Req->Size, UserMode, &bytesWritten);
         if (NT_SUCCESS(status)) *BytesIO = sizeof(MEMORY_WRITE_REQUEST);
     } else {
         status = STATUS_INVALID_PARAMETER;
@@ -47,7 +47,7 @@ NTSTATUS MemoryWrite(PMEMORY_WRITE_REQUEST Req, ULONG_PTR* BytesIO) {
 
 NTSTATUS MemoryBatchRead(PBATCH_READ_REQUEST Req, ULONG InputSize, ULONG_PTR* BytesIO) {
     ULONG expectedSize = sizeof(BATCH_READ_REQUEST);
-    //Overflowu engellemek için cast yapıldı
+    //*Overflowu engellemek için cast yapıldı
     if (Req->Count > 1) expectedSize += (Req->Count - 1) * (ULONG)sizeof(BATCH_READ_ITEM);
 
     if (InputSize < expectedSize || expectedSize < sizeof(BATCH_READ_REQUEST)) {
@@ -62,7 +62,7 @@ NTSTATUS MemoryBatchRead(PBATCH_READ_REQUEST Req, ULONG InputSize, ULONG_PTR* By
         PBATCH_READ_ITEM item = &Req->Items[i];
         if (IsValidMemoryRange(item->TargetAddress, item->Size)) {
             SIZE_T bytesRead = 0;
-            MmCopyVirtualMemory(targetProcess, (PVOID)item->TargetAddress, PsGetCurrentProcess(), (PVOID)item->BufferOut, item->Size, KernelMode, &bytesRead);
+            MmCopyVirtualMemory(targetProcess, (PVOID)item->TargetAddress, PsGetCurrentProcess(), (PVOID)item->BufferOut, item->Size, UserMode, &bytesRead);
         }
     }
 
